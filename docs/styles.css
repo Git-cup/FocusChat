@@ -320,7 +320,8 @@ code {
   flex-shrink: 0;
 }
 
-.theme-toggle {
+.theme-toggle,
+.icon-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -331,13 +332,21 @@ code {
   border-radius: var(--radius-pill);
   background: var(--bg-surface);
   color: var(--text-primary);
+  text-decoration: none;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.theme-toggle:hover {
+.theme-toggle:hover,
+.icon-link:hover {
   background: var(--bg-hover);
   border-color: var(--border-strong);
+}
+
+.icon-link svg {
+  inline-size: 19px;
+  block-size: 19px;
+  display: block;
 }
 
 /* 主题切换图标与预览图可见性：纯 CSS 跟随 prefers-color-scheme 与 meta 覆盖 */

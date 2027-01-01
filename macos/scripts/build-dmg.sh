@@ -6,10 +6,12 @@ ARCH=""
 APP_VERSION="1.3.0"
 BUNDLE_ID="io.github.oct1atjoe.focuswindow"
 APP_NAME="Focus Window"
+SIGN_IDENTITY=""
 
 usage() {
   cat <<'EOF'
 Usage: build-dmg.sh [--universal | --arch <arm64|x86_64>]
+                        [--sign-identity <codesign-identity>]
 EOF
 }
 
@@ -30,6 +32,14 @@ while [[ $# -gt 0 ]]; do
         echo "Error: unsupported arch '$ARCH' (expected arm64 or x86_64)" >&2
         exit 1
       fi
+      shift 2
+      ;;
+    --sign-identity)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "Error: --sign-identity requires a codesign identity" >&2
+        exit 1
+      fi
+      SIGN_IDENTITY="$2"
       shift 2
       ;;
     -h|--help)
@@ -161,11 +171,17 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
 </plist>
 EOF
 
-echo "==> Ad-hoc signing ${APP_DIR}..."
-xattr -cr "$APP_DIR"
+if [[ -n "$SIGN_IDENTITY" ]]; then
+  echo "==> Signing ${APP_DIR} with '${SIGN_IDENTITY}'..."
+  xattr -cr "$APP_DIR"
+  codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_DIR"
+else
+  echo "==> Ad-hoc signing ${APP_DIR}..."
+  xattr -cr "$APP_DIR"
+  codesign --force --deep --sign - "$APP_DIR"
+fi
 xattr -d com.apple.FinderInfo "$APP_DIR" 2>/dev/null || true
 xattr -d 'com.apple.fileprovider.fpfs#P' "$APP_DIR" 2>/dev/null || true
-codesign --force --deep --sign - "$APP_DIR"
 codesign --verify --deep --strict "$APP_DIR"
 
 ZIP_PATH="$DIST_DIR/FocusWindow-macOS-${ARTIFACT_SUFFIX}.app.zip"

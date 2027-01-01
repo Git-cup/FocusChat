@@ -92,6 +92,19 @@ final class SnapGeometryTests: XCTestCase {
         XCTAssertEqual(clamped.clientAXFrame.minX, clamped.railAXFrame.maxX)
     }
 
+    func testClientSwitchKeepsRailPositionAndHeight() {
+        let screen = CGRect(x: 0, y: 25, width: 1440, height: 875)
+        let rail = CGRect(x: 120, y: 80, width: 216, height: 700)
+        let switchedClient = SnapGeometry.clientFrameForRail(
+            railAXFrame: rail,
+            currentClientSize: CGSize(width: 900, height: 520),
+            screenVisibleAXFrame: screen
+        )
+
+        XCTAssertEqual(switchedClient.railAXFrame, rail)
+        XCTAssertEqual(switchedClient.clientAXFrame, CGRect(x: 336, y: 80, width: 900, height: 700))
+    }
+
     func testClampToScreenHandlesDisconnectedMonitorRect() {
         let screen = CGRect(x: 0, y: 25, width: 1440, height: 875)
         let offscreen = CGRect(x: 2400, y: -300, width: 216, height: 600)

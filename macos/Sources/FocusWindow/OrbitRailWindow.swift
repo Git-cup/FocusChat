@@ -93,6 +93,11 @@ public final class OrbitRailWindowController: NSObject, NSWindowDelegate {
         coordinator.handleRailWindowFrameChanged(railAppKitFrame: window.frame)
     }
 
+    public func windowDidBecomeKey(_ notification: Notification) {
+        guard notification.object as? NSWindow === window else { return }
+        coordinator.raiseActiveClientWindow()
+    }
+
     public func windowDidResize(_ notification: Notification) {
         guard notification.object as? NSWindow === window else { return }
         // 锁定宽度为当前收展状态，仅允许垂直高度联动缩放。

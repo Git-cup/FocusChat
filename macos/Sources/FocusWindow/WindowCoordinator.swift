@@ -349,7 +349,20 @@ public final class WindowCoordinator: ObservableObject {
         }
 
         bridge.raiseAndActivate(element: targetElement, pid: targetPID)
-        snapRailToClient(windowID: id)
+        handleRailWindowFrameChanged(railAppKitFrame: savedRailAppKitFrame())
+        onOrderRailFront?()
+    }
+
+    public func raiseActiveClientWindow() {
+        guard activeSheet == nil,
+              let activeID = activeWindowID,
+              let window = windows.first(where: { $0.id == activeID && $0.isDocked }),
+              let element = axElements[activeID] else {
+            return
+        }
+
+        restoreSingleWindowVisibility(id: activeID)
+        bridge.raiseAndActivate(element: element, pid: pid_t(window.pid))
         onOrderRailFront?()
     }
 

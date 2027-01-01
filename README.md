@@ -84,7 +84,7 @@
 
 仓库包含公开 v1.3.0 标签中的 Swift/AppKit macOS 工程，目标系统为 macOS 13 或更新版本。内置识别微信、QQ 和 Telegram，也能在「添加账号 → 添加应用」里选取任意 `.app`，按 bundle identifier 发现该应用打开的标准独立窗口。自定义应用的未读数暂不解析。切换账号会最小化其他已接入窗口，客户端进程和 Dock 图标保持可见，切回时恢复窗口。首次运行需要在「系统设置 → 隐私与安全性 → 系统与 App 保护覆盖」中授权 Focus Window。应用不申请屏幕录制权限。
 
-本机 Apple Silicon 测试包已在 Xcode 27.3 下构建并通过 28 项核心测试。当前仓库没有发布 macOS Release 资产，可在 Mac 上自行构建：
+本机 Apple Silicon 测试包已在 Xcode 27.3 下构建并通过 29 项核心测试。当前仓库没有发布 macOS Release 资产，可在 Mac 上自行构建：
 
 ```bash
 cd macos
@@ -93,6 +93,8 @@ bash scripts/build-dmg.sh --arch arm64
 ```
 
 Intel Mac 使用 `--arch x86_64`，制作通用包使用 `--universal`。打包脚本生成包含 `.app` 的 `.zip` 和 `.dmg`，放在 `macos/dist/`。辅助功能接入仍需在目标 Mac 和客户端版本上逐项验证。
+
+如已在钥匙串中导入本机代码签名证书，可用 `--sign-identity <codesign-身份>` 签名测试包，例如 `bash scripts/build-dmg.sh --arch arm64 --sign-identity "Developer ID Application: Example (TEAMID)"`。不带该参数时继续生成临时 ad-hoc 签名包。`macos/dist/` 已加入 Git 忽略规则，本机签名包不会进入源码提交。
 
 macOS 工程基于 v1.3.0 源码，按 [历史 MIT 许可](licenses/v1.3.0-MIT.txt)使用。Windows v1.3.1 及更新版本继续适用仓库根目录的专有软件许可，macOS 工程不包含这些未公开版本的实现。
 

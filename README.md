@@ -4,12 +4,13 @@
 
 # Focus Window
 
-把微信、QQ、飞书、钉钉和企业微信收进一个窗口，点头像秒切账号 · 免安装 · Windows 11
+把微信、QQ、飞书、钉钉和企业微信收进一个窗口 · Windows 11 正式版与 macOS 13+ 测试版
 
 <p>
   <a href="https://github.com/Oct1AtJoe/FocusWindow/releases/latest"><img src="https://img.shields.io/github/v/release/Oct1AtJoe/FocusWindow?style=flat-square&label=Release&color=2563eb" alt="Latest Release" /></a>
   <a href="https://github.com/Oct1AtJoe/FocusWindow/releases"><img src="https://img.shields.io/github/downloads/Oct1AtJoe/FocusWindow/total?style=flat-square&label=Downloads&color=059669" alt="Total Downloads" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-0078D4?style=flat-square" alt="Platform: Windows 11 x64" />
+  <img src="https://img.shields.io/badge/macOS-13%2B-111827?style=flat-square" alt="macOS 13 or later" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Proprietary%20(v1.3.1%2B)-64748b?style=flat-square" alt="License: Proprietary (v1.3.1+)" /></a>
 </p>
 
@@ -39,7 +40,7 @@
   <sub>五端同框（浅/深自动适配）：左侧栏可收展，支持拖入合并、拖出独立与一键置顶。</sub>
 </div>
 
-## 能做什么
+## Windows 版能做什么
 
 - **五端合一**：支持微信、QQ（效率模式）、飞书（区分文档/会议窗）、钉钉 9.x、企业微信，点左边头像秒切。
 - **拖入合并 / 拖出独立**：窗口拖进来松手合并；按住左侧头像往外一拖弹出独立。
@@ -79,6 +80,22 @@
 
 > **账号安全提示**：本工具不改客户端、不自动发消息。但多账号嵌入第三方窗口仍属非官方用法，平台限制风险请自行权衡，异常请先停用并查看官方说明。
 
+## macOS 测试版
+
+仓库包含公开 v1.3.0 标签中的 Swift/AppKit macOS 工程，目标系统为 macOS 13 或更新版本。该基线适配微信和 QQ 窗口聚合，使用 macOS 辅助功能访问来管理窗口位置和读取标题未读数。首次运行时需要在「系统设置 → 隐私与安全性 → 系统与 App 保护覆盖」中授权 Focus Window。应用不申请屏幕录制权限。
+
+本机 Apple Silicon 测试包已在 Xcode 27.3 下构建并通过 25 项核心测试。当前仓库没有发布 macOS Release 资产，可在 Mac 上自行构建：
+
+```bash
+cd macos
+swift test
+bash scripts/build-dmg.sh --arch arm64
+```
+
+Intel Mac 使用 `--arch x86_64`，制作通用包使用 `--universal`。打包脚本生成包含 `.app` 的 `.zip` 和 `.dmg`，放在 `macos/dist/`。辅助功能接入仍需在目标 Mac 和客户端版本上逐项验证。
+
+macOS 工程基于 v1.3.0 源码，按 [历史 MIT 许可](licenses/v1.3.0-MIT.txt)使用。Windows v1.3.1 及更新版本继续适用仓库根目录的专有软件许可，macOS 工程不包含这些未公开版本的实现。
+
 ## 补充说明
 
 <details>
@@ -95,6 +112,6 @@
 
 - **许可**：v1.3.0 及更早曾按 MIT 发布；v1.3.1 起为专有软件，未经书面许可不得复制、修改或分发，见 [LICENSE](LICENSE)。
 - **反馈**：有问题请提 [GitHub Issues](https://github.com/Oct1AtJoe/FocusWindow/issues)（附 Windows/客户端版本与步骤，勿发隐私）；Release 页均附 SHA-256。
-- **macOS**：暂无。项目交流认可 [LINUX DO](https://linux.do) 社区。
+- **macOS**：查看上方测试版构建说明。项目交流认可 [LINUX DO](https://linux.do) 社区。
 
 </details>

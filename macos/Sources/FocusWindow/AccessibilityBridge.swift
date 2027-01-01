@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 public struct DiscoveredClientWindow {
     public let id: String
     public let kind: ClientKind
+    public let clientName: String
     public let pid: pid_t
     public let windowNumber: Int
     public let stableKey: String
@@ -133,29 +134,37 @@ public final class AccessibilityBridge {
 
     // MARK: - 窗口发现（仅辅助功能 + 窗口元数据，绝不截屏）
 
-    public func discoverWindows() -> [DiscoveredClientWindow] {
+    public func discoverWindows(customClients: [CustomClient] = []) -> [DiscoveredClientWindow] {
         guard Self.isTrusted(prompt: false) else {
             return []
         }
 
         let cgMeta = collectCGWindowMetadata()
         let dockBadges = readDockBadges()
+        var customClientsByBundleID: [String: CustomClient] = [:]
+        for client in customClients {
+            customClientsByBundleID[client.bundleIdentifier.lowercased()] = client
+        }
         var discovered: [DiscoveredClientWindow] = []
         var alivePIDs = Set<pid_t>()
 
         for app in NSWorkspace.shared.runningApplications {
-            guard !app.isTerminated,
-                  let bundleID = app.bundleIdentifier,
-                  let kind = ClientKind.from(bundleIdentifier: bundleID) else {
+            guard !app.isTerminated, let bundleID = app.bundleIdentifier else {
                 continue
             }
+            let customClient = customClientsByBundleID[bundleID.lowercased()]
+            guard let kind = ClientKind.from(bundleIdentifier: bundleID)
+                ?? (customClient == nil ? nil : .custom) else {
+                continue
+            }
+            let clientName = customClient?.displayName ?? kind.displayName
             let pid = app.processIdentifier
             alivePIDs.insert(pid)
             let appElement = AXUIElementCreateApplication(pid)
             let axWindows = copyAXWindows(for: appElement)
 
             for axWindow in axWindows {
-                guard isEligibleMainWindow(axWindow, kind: kind) else {
+                guard isEligibleMainWindow(axWindow, kind: kind, customClient: customClient) else {
                     continue
                 }
                 let title = copyStringAttribute(axWindow, kAXTitleAttribute) ?? ""
@@ -167,6 +176,8 @@ public final class AccessibilityBridge {
                 let unreadFromTitle: Int
                 if let parsed = parsedUnread {
                     unreadFromTitle = parsed
+                } else if kind == .telegram || kind == .custom {
+                    unreadFromTitle = 0
                 } else if shouldAllowFallbackMainWindow(title: title, frame: frame, minimized: minimized) {
                     unreadFromTitle = 0
                 } else {
@@ -179,12 +190,15 @@ public final class AccessibilityBridge {
                     axFrame: frame,
                     cgMeta: cgMeta
                 )
-                let id = "\(kind.rawValue)-\(pid)-\(winNumber)"
-                let stableKey = "\(kind.rawValue):pid:\(pid):win:\(winNumber)"
+                let identityPrefix = customClient.map { "custom-\($0.id)" } ?? kind.rawValue
+                let stablePrefix = customClient.map { "custom:\($0.id)" } ?? kind.rawValue
+                let id = "\(identityPrefix)-\(pid)-\(winNumber)"
+                let stableKey = "\(stablePrefix):pid:\(pid):win:\(winNumber)"
                 discovered.append(
                     DiscoveredClientWindow(
                         id: id,
                         kind: kind,
+                        clientName: clientName,
                         pid: pid,
                         windowNumber: winNumber,
                         stableKey: stableKey,
@@ -214,6 +228,7 @@ public final class AccessibilityBridge {
                 return DiscoveredClientWindow(
                     id: win.id,
                     kind: win.kind,
+                    clientName: win.clientName,
                     pid: win.pid,
                     windowNumber: win.windowNumber,
                     stableKey: win.stableKey,
@@ -249,6 +264,10 @@ public final class AccessibilityBridge {
         copyStringAttribute(element, kAXTitleAttribute)
     }
 
+    public func isValidWindowElement(_ element: AXUIElement) -> Bool {
+        copyStringAttribute(element, kAXRoleAttribute) == kAXWindowRole
+    }
+
     public func copyMinimized(of element: AXUIElement) -> Bool {
         copyBoolAttribute(element, kAXMinimizedAttribute) ?? false
     }
@@ -270,20 +289,6 @@ public final class AccessibilityBridge {
             activateRunningApp(app)
         }
         AXUIElementPerformAction(element, kAXRaiseAction as CFString)
-    }
-
-    public func hideApplication(pid: pid_t) -> Bool {
-        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else {
-            return false
-        }
-        return app.hide()
-    }
-
-    public func unhideApplication(pid: pid_t) {
-        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated else {
-            return
-        }
-        app.unhide()
     }
 
     public func elementsEqual(_ lhs: AXUIElement, _ rhs: AXUIElement) -> Bool {
@@ -369,14 +374,29 @@ public final class AccessibilityBridge {
             return .success(())
         }
 
+        return launchApplication(at: targetURL, newInstance: kind != .telegram)
+    }
+
+    public func launchApplication(at appURL: URL, newInstance: Bool = false) -> Result<Void, Error> {
+        guard FileManager.default.fileExists(atPath: appURL.path) else {
+            return .failure(LaunchApplicationError.appNotFound)
+        }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        process.arguments = ["-n", "-a", targetURL.path]
+        process.arguments = newInstance ? ["-n", "-a", appURL.path] : ["-a", appURL.path]
         do {
             try process.run()
             return .success(())
         } catch {
             return .failure(error)
+        }
+    }
+
+    private enum LaunchApplicationError: LocalizedError {
+        case appNotFound
+
+        var errorDescription: String? {
+            "找不到该应用，请重新选择 .app 文件。"
         }
     }
 
@@ -390,7 +410,11 @@ public final class AccessibilityBridge {
         }
     }
 
-    private func isEligibleMainWindow(_ element: AXUIElement, kind: ClientKind) -> Bool {
+    private func isEligibleMainWindow(
+        _ element: AXUIElement,
+        kind: ClientKind,
+        customClient: CustomClient?
+    ) -> Bool {
         let role = copyStringAttribute(element, kAXRoleAttribute)
         guard role == kAXWindowRole else {
             return false
@@ -406,6 +430,19 @@ public final class AccessibilityBridge {
             }
         }
         let title = copyStringAttribute(element, kAXTitleAttribute) ?? ""
+        if kind == .custom {
+            guard customClient != nil,
+                  !minimized,
+                  let size = copySizeAttribute(element, kAXSizeAttribute) else {
+                return false
+            }
+            return size.width >= SnapGeometry.minClientWidth
+                && size.height >= SnapGeometry.minWindowHeight
+        }
+        if kind == .telegram {
+            return TitleParser.parseTitle(kind: kind, title: title) != nil
+                || (!minimized && copySizeAttribute(element, kAXSizeAttribute) != nil)
+        }
         if TitleParser.parseTitle(kind: kind, title: title) != nil {
             return true
         }
@@ -577,6 +614,8 @@ public final class AccessibilityBridge {
                     matchedKind = .wechat
                 } else if lower == "qq" {
                     matchedKind = .qq
+                } else if lower == "telegram" {
+                    matchedKind = .telegram
                 } else {
                     matchedKind = nil
                 }

@@ -56,7 +56,7 @@ private struct AddAccountSheet: View {
                 .buttonStyle(.bordered)
             }
 
-            Text("接入已打开的独立窗口，或使用系统多开命令启动新的微信 / QQ 实例。")
+            Text("添加微信、QQ、Telegram 或其他应用，接入其已打开的独立窗口。")
                 .font(.system(size: 12))
                 .foregroundColor(Color(rgbHex: palette.minor))
 
@@ -87,6 +87,54 @@ private struct AddAccountSheet: View {
                 .buttonStyle(.bordered)
             }
 
+            HStack(spacing: 10) {
+                Button {
+                    coordinator.launchClient(kind: .telegram)
+                } label: {
+                    HStack(spacing: 6) {
+                        PlatformVectorIcon(kind: .telegram, size: 16)
+                        Text("启动 Telegram")
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
+                .buttonStyle(.bordered)
+
+                Button("添加应用…") {
+                    coordinator.addCustomClientFromPicker()
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity)
+            }
+
+            if !coordinator.customClients.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(coordinator.customClients) { client in
+                            HStack(spacing: 2) {
+                                Button {
+                                    coordinator.launchCustomClient(bundleIdentifier: client.id)
+                                } label: {
+                                    Label(client.displayName, systemImage: "app.fill")
+                                        .lineLimit(1)
+                                }
+                                .buttonStyle(.bordered)
+
+                                Button {
+                                    coordinator.removeCustomClient(bundleIdentifier: client.id)
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .frame(width: 22, height: 22)
+                                }
+                                .buttonStyle(.bordered)
+                                .help("移除自定义应用")
+                            }
+                        }
+                    }
+                }
+            }
+
             Divider()
 
             HStack {
@@ -107,7 +155,7 @@ private struct AddAccountSheet: View {
                     Text("当前没有待接入的独立窗口")
                         .font(.system(size: 12.5))
                         .foregroundColor(Color(rgbHex: palette.minor))
-                    Text("请先登录微信或 QQ 主窗口，再点击「刷新」。")
+                    Text("请先打开应用的独立窗口，再点击「刷新」。")
                         .font(.system(size: 11.5))
                         .foregroundColor(Color(rgbHex: palette.minor))
                 }
@@ -121,7 +169,7 @@ private struct AddAccountSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(win.displayName)
                                         .font(.system(size: 13, weight: .semibold))
-                                    Text("PID \(win.pid) · \(win.title.isEmpty ? win.kind.displayName : win.title)")
+                                    Text("PID \(win.pid) · \(win.title.isEmpty ? win.clientName : win.title)")
                                         .font(.system(size: 11))
                                         .foregroundColor(Color(rgbHex: palette.minor))
                                         .lineLimit(1)
@@ -157,7 +205,7 @@ private struct AddAccountSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 440, height: 460)
+        .frame(width: 440, height: 520)
     }
 }
 
@@ -589,7 +637,7 @@ private struct ConfirmQuitSheet: View {
             Text("退出 Focus Window？")
                 .font(.system(size: 17, weight: .semibold))
 
-            Text("退出前会自动恢复全部被隐藏或接管的微信与 QQ 窗口，不会关闭任何客户端会话。")
+            Text("退出前会恢复全部已接入的应用窗口，不会关闭客户端或聊天会话。")
                 .font(.system(size: 12.5))
                 .foregroundColor(Color(rgbHex: palette.minor))
                 .fixedSize(horizontal: false, vertical: true)

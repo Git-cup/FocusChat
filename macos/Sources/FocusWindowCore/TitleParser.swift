@@ -24,6 +24,10 @@ public enum TitleParser {
             bases = ["微信", "wechat", "weixin"]
         case .qq:
             bases = ["qq"]
+        case .telegram:
+            bases = ["telegram"]
+        case .custom:
+            return nil
         }
 
         for base in bases {

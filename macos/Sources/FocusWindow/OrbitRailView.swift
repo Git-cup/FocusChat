@@ -119,7 +119,7 @@ public struct OrbitRailView: View {
                         .background(Capsule().fill(Color(rgbHex: palette.accent)))
                 }
                 .buttonStyle(.plain)
-                .help("需要「辅助功能」权限来贴合管理微信与 QQ 窗口")
+                .help("需要「辅助功能」权限来管理已添加的应用窗口")
 
                 Button {
                     coordinator.recheckAccessibilityPermission()
@@ -137,7 +137,7 @@ public struct OrbitRailView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(Color(rgbHex: palette.ink))
 
-                Text("仅用于贴合管理微信/QQ 窗口位置与标题未读，不申请屏幕录制，不读取聊天正文。")
+                Text("用于管理微信、QQ、Telegram 和自定义应用窗口，并读取支持的标题未读数。不申请屏幕录制，不读取聊天正文。")
                     .font(.system(size: 11))
                     .foregroundColor(Color(rgbHex: palette.minor))
                     .multilineTextAlignment(.center)
@@ -312,7 +312,7 @@ public struct OrbitRailView: View {
             .frame(height: 52)
         }
         .buttonStyle(.plain)
-        .help("添加或启动微信 / QQ 账号")
+        .help("添加或启动微信、QQ、Telegram 或自定义应用")
     }
 
     // MARK: - 底栏操作

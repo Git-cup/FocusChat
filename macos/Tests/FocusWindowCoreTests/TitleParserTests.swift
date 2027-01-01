@@ -68,6 +68,14 @@ final class TitleParserTests: XCTestCase {
         }
     }
 
+    func testTelegramTitleAndBundleIdentifiers() {
+        XCTAssertEqual(TitleParser.parseTitle(kind: .telegram, title: "Telegram"), 0)
+        XCTAssertEqual(TitleParser.parseTitle(kind: .telegram, title: "Telegram (4)"), 4)
+        XCTAssertNil(TitleParser.parseTitle(kind: .custom, title: "Custom App"))
+        XCTAssertEqual(ClientKind.from(bundleIdentifier: "com.tdesktop.Telegram"), .telegram)
+        XCTAssertEqual(ClientKind.from(bundleIdentifier: "ru.keepcoder.Telegram"), .telegram)
+    }
+
     func testDockBadgeParsing() {
         XCTAssertEqual(TitleParser.parseDockBadge(nil), 0)
         XCTAssertEqual(TitleParser.parseDockBadge(""), 0)

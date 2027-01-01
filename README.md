@@ -82,9 +82,9 @@
 
 ## macOS 测试版
 
-仓库包含公开 v1.3.0 标签中的 Swift/AppKit macOS 工程，目标系统为 macOS 13 或更新版本。该基线适配微信和 QQ 窗口聚合，使用 macOS 辅助功能访问来管理窗口位置和读取标题未读数。首次运行时需要在「系统设置 → 隐私与安全性 → 系统与 App 保护覆盖」中授权 Focus Window。应用不申请屏幕录制权限。
+仓库包含公开 v1.3.0 标签中的 Swift/AppKit macOS 工程，目标系统为 macOS 13 或更新版本。内置识别微信、QQ 和 Telegram，也能在「添加账号 → 添加应用」里选取任意 `.app`，按 bundle identifier 发现该应用打开的标准独立窗口。自定义应用的未读数暂不解析。切换账号会最小化其他已接入窗口，客户端进程和 Dock 图标保持可见，切回时恢复窗口。首次运行需要在「系统设置 → 隐私与安全性 → 系统与 App 保护覆盖」中授权 Focus Window。应用不申请屏幕录制权限。
 
-本机 Apple Silicon 测试包已在 Xcode 27.3 下构建并通过 25 项核心测试。当前仓库没有发布 macOS Release 资产，可在 Mac 上自行构建：
+本机 Apple Silicon 测试包已在 Xcode 27.3 下构建并通过 28 项核心测试。当前仓库没有发布 macOS Release 资产，可在 Mac 上自行构建：
 
 ```bash
 cd macos

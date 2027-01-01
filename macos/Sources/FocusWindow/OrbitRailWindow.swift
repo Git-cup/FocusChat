@@ -29,7 +29,7 @@ public final class OrbitRailWindowController: NSObject, NSWindowDelegate {
         win.backgroundColor = .clear
         win.hasShadow = true
         win.isMovableByWindowBackground = true
-        win.level = .normal
+        win.level = .floating
         win.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         win.minSize = NSSize(width: OrbitMetrics.sideCollapsedWidth, height: OrbitMetrics.minRailHeight)
         win.maxSize = NSSize(width: OrbitMetrics.sideOpenWidth, height: 3200)
@@ -79,6 +79,7 @@ public final class OrbitRailWindowController: NSObject, NSWindowDelegate {
             NSApp.activate(ignoringOtherApps: true)
         }
         window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
     }
 
     public func handleScreenParametersChanged() {
@@ -126,7 +127,7 @@ public final class OrbitRailWindowController: NSObject, NSWindowDelegate {
         let size: NSSize
         switch sheet {
         case .addAccount:
-            size = NSSize(width: 440, height: 460)
+            size = NSSize(width: 440, height: 520)
         case .editAccount:
             size = NSSize(width: 430, height: 480)
         case .settings:

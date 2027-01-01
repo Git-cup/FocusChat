@@ -3,6 +3,8 @@ import Foundation
 public enum ClientKind: String, Codable, Hashable, CaseIterable, Sendable {
     case wechat
     case qq
+    case telegram
+    case custom
 
     public var bundleIdentifiers: [String] {
         switch self {
@@ -10,6 +12,10 @@ public enum ClientKind: String, Codable, Hashable, CaseIterable, Sendable {
             return ["com.tencent.xinWeChat"]
         case .qq:
             return ["com.tencent.qq"]
+        case .telegram:
+            return ["com.tdesktop.Telegram", "ru.keepcoder.Telegram"]
+        case .custom:
+            return []
         }
     }
 
@@ -19,6 +25,10 @@ public enum ClientKind: String, Codable, Hashable, CaseIterable, Sendable {
             return "微信"
         case .qq:
             return "QQ"
+        case .telegram:
+            return "Telegram"
+        case .custom:
+            return "自定义应用"
         }
     }
 
@@ -28,17 +38,48 @@ public enum ClientKind: String, Codable, Hashable, CaseIterable, Sendable {
             return ["/Applications/WeChat.app", "/Applications/微信.app"]
         case .qq:
             return ["/Applications/QQ.app"]
+        case .telegram:
+            return ["/Applications/Telegram.app", "/Applications/Telegram Desktop.app"]
+        case .custom:
+            return []
         }
     }
 
     public static func from(bundleIdentifier: String) -> ClientKind? {
         let lower = bundleIdentifier.lowercased()
-        for kind in Self.allCases {
+        for kind in Self.allCases where kind != .custom {
             if kind.bundleIdentifiers.contains(where: { $0.lowercased() == lower }) {
                 return kind
             }
         }
         return nil
+    }
+}
+
+public struct CustomClient: Codable, Equatable, Hashable, Identifiable, Sendable {
+    public let bundleIdentifier: String
+    public let displayName: String
+    public let appPath: String
+
+    public var id: String {
+        bundleIdentifier.lowercased()
+    }
+
+    public init(bundleIdentifier: String, displayName: String, appPath: String) {
+        self.bundleIdentifier = bundleIdentifier
+        self.displayName = displayName
+        self.appPath = appPath
+    }
+}
+
+public enum ClientWindowRetention {
+    public static func shouldKeep(
+        isDiscovered: Bool,
+        wasMinimizedByHost: Bool,
+        isProcessRunning: Bool,
+        isAccessibilityElementValid: Bool
+    ) -> Bool {
+        isDiscovered || (wasMinimizedByHost && isProcessRunning && isAccessibilityElementValid)
     }
 }
 
@@ -183,6 +224,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var notes: [String: String]
     public var profiles: [String: AccountProfile]
     public var autoAttachAuthorized: Bool?
+    public var customClients: [CustomClient]
 
     enum CodingKeys: String, CodingKey {
         case theme
@@ -193,6 +235,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         case notes
         case profiles
         case autoAttachAuthorized = "auto_attach_authorized"
+        case customClients = "custom_clients"
     }
 
     public init(
@@ -203,7 +246,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         order: [OrderEntry] = [],
         notes: [String: String] = [:],
         profiles: [String: AccountProfile] = [:],
-        autoAttachAuthorized: Bool? = nil
+        autoAttachAuthorized: Bool? = nil,
+        customClients: [CustomClient] = []
     ) {
         self.theme = theme
         self.collapsed = collapsed
@@ -213,6 +257,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.notes = notes
         self.profiles = profiles
         self.autoAttachAuthorized = autoAttachAuthorized
+        self.customClients = customClients
     }
 
     public init(from decoder: Decoder) throws {
@@ -225,6 +270,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.notes = try container.decodeIfPresent([String: String].self, forKey: .notes) ?? [:]
         self.profiles = try container.decodeIfPresent([String: AccountProfile].self, forKey: .profiles) ?? [:]
         self.autoAttachAuthorized = try container.decodeIfPresent(Bool.self, forKey: .autoAttachAuthorized)
+        self.customClients = try container.decodeIfPresent([CustomClient].self, forKey: .customClients) ?? []
     }
 }
 
@@ -251,6 +297,7 @@ public struct ManagedWindow: Identifiable, Equatable, Sendable {
 
     public let id: String
     public let kind: ClientKind
+    public var clientName: String
     public let pid: Int32
     public let windowNumber: Int
     public var stableKey: String
@@ -263,12 +310,12 @@ public struct ManagedWindow: Identifiable, Equatable, Sendable {
     public var unreadCount: Int
     public var isDocked: Bool
     public var isMinimized: Bool
-    public var isHiddenByHost: Bool
     public var lastError: String?
 
     public init(
         id: String,
         kind: ClientKind,
+        clientName: String? = nil,
         pid: Int32,
         windowNumber: Int,
         stableKey: String,
@@ -281,11 +328,11 @@ public struct ManagedWindow: Identifiable, Equatable, Sendable {
         unreadCount: Int = 0,
         isDocked: Bool = false,
         isMinimized: Bool = false,
-        isHiddenByHost: Bool = false,
         lastError: String? = nil
     ) {
         self.id = id
         self.kind = kind
+        self.clientName = clientName ?? kind.displayName
         self.pid = pid
         self.windowNumber = windowNumber
         self.stableKey = stableKey
@@ -298,7 +345,6 @@ public struct ManagedWindow: Identifiable, Equatable, Sendable {
         self.unreadCount = unreadCount
         self.isDocked = isDocked
         self.isMinimized = isMinimized
-        self.isHiddenByHost = isHiddenByHost
         self.lastError = lastError
     }
 
@@ -307,7 +353,7 @@ public struct ManagedWindow: Identifiable, Equatable, Sendable {
         if !trimmed.isEmpty {
             return trimmed
         }
-        return "\(kind.displayName) \(number)"
+        return "\(clientName) \(number)"
     }
 
     public var statusText: String {
@@ -319,7 +365,7 @@ public struct ManagedWindow: Identifiable, Equatable, Sendable {
         } else {
             state = "独立窗口"
         }
-        return "\(kind.displayName) · \(state)"
+        return "\(clientName) · \(state)"
     }
 
     public var resolvedToneIndex: Int {
@@ -337,6 +383,10 @@ public struct ManagedWindow: Identifiable, Equatable, Sendable {
         case .qq:
             return "Q\(number)"
         case .wechat:
+            return String(format: "%02d", number)
+        case .telegram:
+            return "T\(number)"
+        case .custom:
             return String(format: "%02d", number)
         }
     }

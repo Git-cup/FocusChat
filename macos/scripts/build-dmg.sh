@@ -150,9 +150,9 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSAccessibilityUsageDescription</key>
-    <string>Focus Window 仅使用辅助功能权限贴合管理微信与 QQ 窗口位置及读取标题未读数，绝不申请屏幕录制权限或读取聊天正文。</string>
+    <string>Focus Window 使用辅助功能查找和管理微信、QQ、Telegram 及你添加的应用窗口，并读取支持的窗口标题未读数。不会申请屏幕录制权限或读取聊天正文。</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Focus Window 仅在用户主动操作时用于启动与切换微信或 QQ 应用窗口。</string>
+    <string>Focus Window 仅在用户主动操作时用于启动与切换微信、QQ、Telegram 或自定义应用窗口。</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>

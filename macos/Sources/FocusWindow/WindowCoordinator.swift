@@ -35,6 +35,7 @@ public final class WindowCoordinator: ObservableObject {
     @Published public var theme: ThemeMode
     @Published public var autoStartEnabled: Bool = false
     @Published public var autoAttachAuthorized: Bool
+    @Published public var customClients: [CustomClient]
     @Published public var statusBanner: String?
     @Published public var activeSheet: ActiveSheet?
     @Published public var systemIsDark: Bool
@@ -48,7 +49,6 @@ public final class WindowCoordinator: ObservableObject {
     private let settingsStore: SettingsStore
     private var settings: AppSettings
     private var axElements: [String: AXUIElement] = [:]
-    private var hiddenPIDsByHost: Set<pid_t> = []
     private var minimizedWindowIDsByHost: Set<String> = []
     private var syncGuard = SyncGuard()
     private var pollTimer: Timer?
@@ -67,6 +67,7 @@ public final class WindowCoordinator: ObservableObject {
         self.collapsed = loaded.collapsed
         self.theme = loaded.theme
         self.autoAttachAuthorized = loaded.autoAttachAuthorized ?? false
+        self.customClients = loaded.customClients
         self.isAccessibilityTrusted = AccessibilityBridge.isTrusted(prompt: false)
         self.systemIsDark = Self.detectSystemDarkAppearance()
         self.autoStartEnabled = Self.queryLoginItemEnabled()
@@ -154,22 +155,36 @@ public final class WindowCoordinator: ObservableObject {
             return
         }
 
-        let discovered = bridge.discoverWindows()
+        let discovered = bridge.discoverWindows(customClients: settings.customClients)
         let discoveredIDs = Set(discovered.map(\.id))
 
-        // 移除已关闭窗口的记录与不再需要的观察者。
-        let removed = windows.filter { !discoveredIDs.contains($0.id) }
+        let retainedWindows = windows.filter { window in
+            let isProcessRunning = NSRunningApplication(processIdentifier: pid_t(window.pid))
+                .map { !$0.isTerminated } ?? false
+            let isElementValid = axElements[window.id].map(bridge.isValidWindowElement) ?? false
+            return ClientWindowRetention.shouldKeep(
+                isDiscovered: discoveredIDs.contains(window.id),
+                wasMinimizedByHost: minimizedWindowIDsByHost.contains(window.id),
+                isProcessRunning: isProcessRunning,
+                isAccessibilityElementValid: isElementValid
+            )
+        }
+        let retainedIDs = Set(retainedWindows.map(\.id))
+
+        // 保留仍在运行且 AX 元素有效的宿主最小化窗口，切回时再恢复。
+        let removed = windows.filter { !retainedIDs.contains($0.id) }
         for item in removed {
             axElements.removeValue(forKey: item.id)
             syncGuard.clear(windowID: item.id)
             minimizedWindowIDsByHost.remove(item.id)
         }
-        var merged = windows.filter { discoveredIDs.contains($0.id) }
+        var merged = retainedWindows
 
         for found in discovered {
             axElements[found.id] = found.element
             if let idx = merged.firstIndex(where: { $0.id == found.id }) {
                 merged[idx].title = found.title
+                merged[idx].clientName = found.clientName
                 merged[idx].unreadCount = found.unreadCount
                 merged[idx].isMinimized = found.isMinimized
             } else {
@@ -179,6 +194,7 @@ public final class WindowCoordinator: ObservableObject {
                 let newWindow = ManagedWindow(
                     id: found.id,
                     kind: found.kind,
+                    clientName: found.clientName,
                     pid: found.pid,
                     windowNumber: found.windowNumber,
                     stableKey: found.stableKey,
@@ -191,7 +207,6 @@ public final class WindowCoordinator: ObservableObject {
                     unreadCount: found.unreadCount,
                     isDocked: false,
                     isMinimized: found.isMinimized,
-                    isHiddenByHost: false,
                     lastError: nil
                 )
                 merged.append(newWindow)
@@ -281,9 +296,8 @@ public final class WindowCoordinator: ObservableObject {
     public func detachWindow(id: String) {
         guard let idx = windows.firstIndex(where: { $0.id == id }) else { return }
         let pid = windows[idx].pid
-        restoreSingleWindowVisibility(id: id, pid: pid)
+        restoreSingleWindowVisibility(id: id)
         windows[idx].isDocked = false
-        windows[idx].isHiddenByHost = false
         windows[idx].lastError = nil
         syncGuard.clear(windowID: id)
 
@@ -320,23 +334,15 @@ public final class WindowCoordinator: ObservableObject {
         activeWindowID = id
 
         // 先恢复目标窗口可见性。
-        restoreSingleWindowVisibility(id: id, pid: targetPID)
-        windows[targetIdx].isHiddenByHost = false
+        restoreSingleWindowVisibility(id: id)
         windows[targetIdx].isMinimized = false
 
-        // 隐藏其他已接入的非当前窗口（不同 PID 用 app.hide()，同 PID 用最小化避免误隐藏当前窗）。
+        // 最小化其他已接入的窗口，保留其应用进程与 Dock 图标，切回时再恢复。
         for idx in windows.indices where windows[idx].isDocked && windows[idx].id != id {
             let otherID = windows[idx].id
-            let otherPID = windows[idx].pid
-            if otherPID != targetPID {
-                if bridge.hideApplication(pid: otherPID) {
-                    hiddenPIDsByHost.insert(otherPID)
-                    windows[idx].isHiddenByHost = true
-                }
-            } else if let otherEl = axElements[otherID] {
+            if let otherEl = axElements[otherID] {
                 if bridge.setMinimized(true, of: otherEl) {
                     minimizedWindowIDsByHost.insert(otherID)
-                    windows[idx].isHiddenByHost = true
                     windows[idx].isMinimized = true
                 }
             }
@@ -596,16 +602,88 @@ public final class WindowCoordinator: ObservableObject {
         }
     }
 
+    public func addCustomClientFromPicker() {
+        let panel = NSOpenPanel()
+        panel.title = "选择要添加的应用 (.app)"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        guard panel.runModal() == .OK, let appURL = panel.url,
+              let bundle = Bundle(url: appURL),
+              let bundleIdentifier = bundle.bundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !bundleIdentifier.isEmpty else {
+            return
+        }
+
+        if ClientKind.from(bundleIdentifier: bundleIdentifier) != nil {
+            showBanner("该应用已内置识别，无需重复添加")
+            return
+        }
+        guard !customClients.contains(where: {
+            $0.bundleIdentifier.caseInsensitiveCompare(bundleIdentifier) == .orderedSame
+        }) else {
+            showBanner("该应用已经添加")
+            return
+        }
+
+        let displayName = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+            ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
+            ?? appURL.deletingPathExtension().lastPathComponent
+        let client = CustomClient(
+            bundleIdentifier: bundleIdentifier,
+            displayName: displayName,
+            appPath: appURL.path
+        )
+        customClients.append(client)
+        settings.customClients = customClients
+        saveSettingsSnapshot()
+        refreshDiscovery(autoAttachIfAuthorized: false)
+        showBanner("已添加 \(displayName)，请打开其独立窗口后刷新")
+    }
+
+    public func launchCustomClient(bundleIdentifier: String) {
+        guard let client = customClients.first(where: { $0.id == bundleIdentifier.lowercased() }) else {
+            return
+        }
+        switch bridge.launchApplication(at: URL(fileURLWithPath: client.appPath)) {
+        case .success:
+            showBanner("正在启动 \(client.displayName)…")
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                self?.refreshDiscovery(autoAttachIfAuthorized: false)
+            }
+        case .failure(let error):
+            showBanner("启动 \(client.displayName) 失败：\(error.localizedDescription)")
+        }
+    }
+
+    public func removeCustomClient(bundleIdentifier: String) {
+        let clientID = bundleIdentifier.lowercased()
+        guard let client = customClients.first(where: { $0.id == clientID }) else {
+            return
+        }
+
+        let attachedWindows = windows.filter {
+            $0.stableKey.hasPrefix("custom:\(clientID):") && $0.isDocked
+        }
+        for window in attachedWindows {
+            detachWindow(id: window.id)
+        }
+
+        customClients.removeAll { $0.id == clientID }
+        settings.customClients = customClients
+        saveSettingsSnapshot()
+        refreshDiscovery(autoAttachIfAuthorized: false)
+        showBanner("已移除 \(client.displayName) 的自定义识别")
+    }
+
     // MARK: - 退出前强制恢复全部窗口
 
     public func restoreAllManagedWindowsOnExit() {
         stop()
         bridge.stopAllObservers()
-
-        for pid in hiddenPIDsByHost {
-            bridge.unhideApplication(pid: pid)
-        }
-        hiddenPIDsByHost.removeAll()
 
         for id in minimizedWindowIDsByHost {
             if let el = axElements[id] {
@@ -613,12 +691,8 @@ public final class WindowCoordinator: ObservableObject {
             }
         }
         minimizedWindowIDsByHost.removeAll()
-
         for idx in windows.indices {
-            if windows[idx].isHiddenByHost {
-                bridge.unhideApplication(pid: windows[idx].pid)
-                windows[idx].isHiddenByHost = false
-            }
+            windows[idx].isMinimized = false
         }
         saveSettingsSnapshot()
     }
@@ -698,10 +772,7 @@ public final class WindowCoordinator: ObservableObject {
         }
     }
 
-    private func restoreSingleWindowVisibility(id: String, pid: pid_t) {
-        if hiddenPIDsByHost.remove(pid) != nil {
-            bridge.unhideApplication(pid: pid)
-        }
+    private func restoreSingleWindowVisibility(id: String) {
         if minimizedWindowIDsByHost.remove(id) != nil, let el = axElements[id] {
             bridge.setMinimized(false, of: el)
         }
@@ -764,6 +835,7 @@ public final class WindowCoordinator: ObservableObject {
         settings.theme = theme
         settings.collapsed = collapsed
         settings.autoAttachAuthorized = autoAttachAuthorized
+        settings.customClients = customClients
         settings.rememberOrder(windows: windows)
         try? settingsStore.save(settings)
     }

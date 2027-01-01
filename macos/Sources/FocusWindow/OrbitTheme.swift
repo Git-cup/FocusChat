@@ -300,57 +300,68 @@ public struct PlatformVectorIcon: View {
     }
 
     public var body: some View {
-        Canvas { context, canvasSize in
-            let rect = CGRect(origin: .zero, size: canvasSize)
+        Group {
             switch kind {
-            case .wechat:
-                let greenPath = SVGPathBuilder.path(from: SVGPathBuilder.wechatGreen, in: rect)
-                let greenGradient = Gradient(stops: [
-                    .init(color: Color(rgbHex: 0x05CD66), location: 0.06),
-                    .init(color: Color(rgbHex: 0x0DD068), location: 0.22),
-                    .init(color: Color(rgbHex: 0x26DA6F), location: 0.48),
-                    .init(color: Color(rgbHex: 0x4DEA7A), location: 0.81),
-                    .init(color: Color(rgbHex: 0x61F380), location: 0.95)
-                ])
-                context.fill(
-                    greenPath,
-                    with: .linearGradient(
-                        greenGradient,
-                        startPoint: CGPoint(x: rect.width * 19.42 / 50, y: rect.height * 34.67 / 50),
-                        endPoint: CGPoint(x: rect.width * 19.42 / 50, y: rect.height * 8.45 / 50)
-                    )
-                )
+            case .wechat, .qq:
+                Canvas { context, canvasSize in
+                    let rect = CGRect(origin: .zero, size: canvasSize)
+                    switch kind {
+                    case .wechat:
+                        let greenPath = SVGPathBuilder.path(from: SVGPathBuilder.wechatGreen, in: rect)
+                        let greenGradient = Gradient(stops: [
+                            .init(color: Color(rgbHex: 0x05CD66), location: 0.06),
+                            .init(color: Color(rgbHex: 0x0DD068), location: 0.22),
+                            .init(color: Color(rgbHex: 0x26DA6F), location: 0.48),
+                            .init(color: Color(rgbHex: 0x4DEA7A), location: 0.81),
+                            .init(color: Color(rgbHex: 0x61F380), location: 0.95)
+                        ])
+                        context.fill(
+                            greenPath,
+                            with: .linearGradient(
+                                greenGradient,
+                                startPoint: CGPoint(x: rect.width * 19.42 / 50, y: rect.height * 34.67 / 50),
+                                endPoint: CGPoint(x: rect.width * 19.42 / 50, y: rect.height * 8.45 / 50)
+                            )
+                        )
 
-                let whitePath = SVGPathBuilder.path(from: SVGPathBuilder.wechatWhite, in: rect)
-                let whiteGradient = Gradient(stops: [
-                    .init(color: Color(rgbHex: 0xD9D9D9), location: 0.08),
-                    .init(color: Color(rgbHex: 0xF0F0F0), location: 1.0)
-                ])
-                context.fill(
-                    whitePath,
-                    with: .linearGradient(
-                        whiteGradient,
-                        startPoint: CGPoint(x: rect.width * 33.03 / 50, y: rect.height * 41.55 / 50),
-                        endPoint: CGPoint(x: rect.width * 33.03 / 50, y: rect.height * 19.71 / 50)
-                    )
-                )
-
-                context.fill(
-                    SVGPathBuilder.path(from: SVGPathBuilder.wechatEyesGray, in: rect),
-                    with: .color(Color(rgbHex: 0x737373))
-                )
-                context.fill(
-                    SVGPathBuilder.path(from: SVGPathBuilder.wechatEyesGreen, in: rect),
-                    with: .color(Color(rgbHex: 0xFFFFFF))
-                )
-
-            case .qq:
-                for (hex, d) in SVGPathBuilder.qqLayers {
-                    context.fill(
-                        SVGPathBuilder.path(from: d, in: rect),
-                        with: .color(Color(rgbHex: hex))
-                    )
+                        let whitePath = SVGPathBuilder.path(from: SVGPathBuilder.wechatWhite, in: rect)
+                        let whiteGradient = Gradient(stops: [
+                            .init(color: Color(rgbHex: 0xD9D9D9), location: 0.08),
+                            .init(color: Color(rgbHex: 0xF0F0F0), location: 1.0)
+                        ])
+                        context.fill(
+                            whitePath,
+                            with: .linearGradient(
+                                whiteGradient,
+                                startPoint: CGPoint(x: rect.width * 33.03 / 50, y: rect.height * 41.55 / 50),
+                                endPoint: CGPoint(x: rect.width * 33.03 / 50, y: rect.height * 19.71 / 50)
+                            )
+                        )
+                        context.fill(
+                            SVGPathBuilder.path(from: SVGPathBuilder.wechatEyesGray, in: rect),
+                            with: .color(Color(rgbHex: 0x737373))
+                        )
+                        context.fill(
+                            SVGPathBuilder.path(from: SVGPathBuilder.wechatEyesGreen, in: rect),
+                            with: .color(Color(rgbHex: 0xFFFFFF))
+                        )
+                    case .qq:
+                        for (hex, pathData) in SVGPathBuilder.qqLayers {
+                            context.fill(
+                                SVGPathBuilder.path(from: pathData, in: rect),
+                                with: .color(Color(rgbHex: hex))
+                            )
+                        }
+                    case .telegram, .custom:
+                        break
+                    }
                 }
+            case .telegram:
+                Image(systemName: "paperplane.fill")
+                    .foregroundColor(Color(rgbHex: 0x279FD3))
+            case .custom:
+                Image(systemName: "app.fill")
+                    .foregroundColor(Color(rgbHex: 0x68758A))
             }
         }
         .frame(width: size, height: size)

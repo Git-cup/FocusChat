@@ -32,7 +32,14 @@ final class SettingsStoreTests: XCTestCase {
                     avatarPath: nil
                 )
             ],
-            autoAttachAuthorized: true
+            autoAttachAuthorized: true,
+            customClients: [
+                CustomClient(
+                    bundleIdentifier: "com.example.chat",
+                    displayName: "Example Chat",
+                    appPath: "/Applications/Example Chat.app"
+                )
+            ]
         )
         try store.save(settings)
 
@@ -60,6 +67,7 @@ final class SettingsStoreTests: XCTestCase {
         let decoded = try JSONDecoder().decode(AppSettings.self, from: Data(raw.utf8))
         XCTAssertEqual(decoded.theme, .dark)
         XCTAssertTrue(decoded.collapsed)
+        XCTAssertTrue(decoded.customClients.isEmpty)
         XCTAssertEqual(decoded.window, [100, 80, 1260, 850])
         XCTAssertEqual(decoded.notes["wechat:account:Legacy"], "这是一个超过十六个字符的旧版超长备注名称")
 
@@ -71,6 +79,42 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(ThemeMode(rawNumber: 0), .system)
         XCTAssertEqual(ThemeMode(rawNumber: 1), .light)
         XCTAssertEqual(ThemeMode(rawNumber: 2), .dark)
+    }
+
+    func testCustomClientNameAppearsInWindowLabels() {
+        let window = ManagedWindow(
+            id: "custom-com.example.chat-100-1",
+            kind: .custom,
+            clientName: "Example Chat",
+            pid: 100,
+            windowNumber: 1,
+            stableKey: "custom:com.example.chat:pid:100:win:1",
+            title: "Conversation"
+        )
+
+        XCTAssertEqual(window.displayName, "Example Chat 1")
+        XCTAssertEqual(window.statusText, "Example Chat · 独立窗口")
+    }
+
+    func testHostMinimizedWindowIsRetainedUntilItCloses() {
+        XCTAssertTrue(ClientWindowRetention.shouldKeep(
+            isDiscovered: false,
+            wasMinimizedByHost: true,
+            isProcessRunning: true,
+            isAccessibilityElementValid: true
+        ))
+        XCTAssertFalse(ClientWindowRetention.shouldKeep(
+            isDiscovered: false,
+            wasMinimizedByHost: true,
+            isProcessRunning: false,
+            isAccessibilityElementValid: true
+        ))
+        XCTAssertFalse(ClientWindowRetention.shouldKeep(
+            isDiscovered: false,
+            wasMinimizedByHost: true,
+            isProcessRunning: true,
+            isAccessibilityElementValid: false
+        ))
     }
 
     func testNextFreeNumberReusesSmallestGap() {
